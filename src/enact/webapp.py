@@ -36,7 +36,9 @@ MAX_BODY = 2_000_000
 
 
 class UiError(ValueError):
-    pass
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def inspect_catalog(document: dict[str, Any]) -> dict[str, Any]:
@@ -316,6 +318,19 @@ def _bytes_response(handler: BaseHTTPRequestHandler, body: bytes, content_type: 
     handler.wfile.write(body)
 
 
+_LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _check_origin(handler: BaseHTTPRequestHandler) -> None:
+    host = handler.headers.get("Host") or ""
+    hostname = urlparse(f"//{host}").hostname
+    if hostname not in _LOCAL_HOSTNAMES:
+        raise UiError("Host header must be localhost", 403)
+    origin = handler.headers.get("Origin")
+    if origin and urlparse(origin).netloc != host:
+        raise UiError("cross-origin requests are not allowed", 403)
+
+
 def _read_json(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
     length = int(handler.headers.get("Content-Length") or "0")
     if length <= 0:
@@ -366,7 +381,9 @@ class UiHandler(BaseHTTPRequestHandler):
                 return _json_response(self, inspected)
             if path == "/api/health":
                 return _json_response(self, {"ok": True, "host": "127.0.0.1"})
-        except (UiError, KeyError, FileNotFoundError, ValueError) as exc:
+        except UiError as exc:
+            return _json_response(self, {"error": str(exc)}, exc.status)
+        except (KeyError, FileNotFoundError, ValueError) as exc:
             return _json_response(self, {"error": str(exc)}, 400)
         self.send_error(404, "Not found")
 
@@ -374,6 +391,7 @@ class UiHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            _check_origin(self)
             payload = _read_json(self)
             if path == "/api/inspect":
                 catalog = payload.get("catalog")
@@ -424,7 +442,9 @@ class UiHandler(BaseHTTPRequestHandler):
                     title=str(payload.get("title") or "Library checks"),
                 )
                 return _bytes_response(self, blob, "application/zip", "enact-project.zip")
-        except (UiError, KeyError, ValueError) as exc:
+        except UiError as exc:
+            return _json_response(self, {"error": str(exc)}, exc.status)
+        except (KeyError, ValueError) as exc:
             return _json_response(self, {"error": str(exc)}, 400)
         self.send_error(404, "Not found")
 

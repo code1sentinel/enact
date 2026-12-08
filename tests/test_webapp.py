@@ -21,10 +21,18 @@ def _start_server() -> tuple[ThreadingHTTPServer, str]:
     return server, f"{host}:{port}"
 
 
-def _request(address: str, method: str, path: str, payload: dict | None = None) -> tuple[int, dict | bytes, str]:
+def _request(
+    address: str,
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    extra_headers: dict[str, str] | None = None,
+) -> tuple[int, dict | bytes, str]:
     conn = HTTPConnection(address, timeout=30)
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if payload is not None else {}
+    if extra_headers:
+        headers.update(extra_headers)
     conn.request(method, path, body=body, headers=headers)
     response = conn.getresponse()
     raw = response.read()
@@ -157,6 +165,40 @@ def test_run_endpoint_rejects_empty_payload(ui_server: str) -> None:
     status, data, _ = _request(ui_server, "POST", "/api/run", {})
     assert status == 400
     assert "catalog" in data["error"].lower()
+
+
+def test_post_rejects_cross_origin(ui_server: str) -> None:
+    status, data, _ = _request(
+        ui_server,
+        "POST",
+        "/api/run",
+        {"catalog": {}},
+        extra_headers={"Origin": "https://evil.example"},
+    )
+    assert status == 403
+    assert isinstance(data, dict)
+    assert "cross-origin" in data["error"].lower()
+    status, data, _ = _request(
+        ui_server,
+        "POST",
+        "/api/run",
+        {"catalog": {}},
+        extra_headers={"Origin": f"http://{ui_server}"},
+    )
+    assert status != 403
+
+
+def test_post_rejects_wrong_host(ui_server: str) -> None:
+    status, data, _ = _request(
+        ui_server,
+        "POST",
+        "/api/run",
+        {"catalog": {}},
+        extra_headers={"Host": "evil.example"},
+    )
+    assert status == 403
+    assert isinstance(data, dict)
+    assert "host" in data["error"].lower()
 
 
 def test_run_from_payload_uses_failing_evidence() -> None:

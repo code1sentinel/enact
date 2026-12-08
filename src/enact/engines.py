@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -15,6 +16,7 @@ from enact.evidence import EvidenceError, bind_check, parse_evidence
 from enact.models import ENGINE_STUBS, CheckOutcome, CheckSpec, Evidence
 
 PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z_][\w.]*)", re.MULTILINE)
+_RESTRICTED_BUILTIN_PREFIXES = ("http.", "net.lookup", "opa.runtime")
 
 
 class CheckEngine(Protocol):
@@ -88,11 +90,15 @@ class OpaEngine:
         with tempfile.TemporaryDirectory(prefix="enact-opa-") as tmp:
             input_path = Path(tmp) / "input.json"
             input_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            caps_path = Path(tmp) / "capabilities.json"
+            caps_path.write_text(_restricted_capabilities_json(self.binary), encoding="utf-8")
             command = [
                 self.binary,
                 "eval",
                 "--format",
                 "json",
+                "--capabilities",
+                str(caps_path),
                 "--data",
                 str(policy_path),
                 "--input",
@@ -180,6 +186,26 @@ class EngineRegistry:
 
     def names(self) -> list[str]:
         return sorted(self._engines)
+
+
+def _restricted_builtin(name: str) -> bool:
+    return name.startswith(_RESTRICTED_BUILTIN_PREFIXES)
+
+
+@lru_cache(maxsize=4)
+def _restricted_capabilities_json(binary: str) -> str:
+    proc = subprocess.run([binary, "capabilities", "--current"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "opa capabilities failed").strip()
+        raise EngineError(f"failed to read OPA capabilities: {detail}")
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise EngineError(f"OPA capabilities were not JSON: {exc}") from exc
+    builtins = [item for item in data.get("builtins") or [] if not _restricted_builtin(str(item.get("name") or ""))]
+    data["builtins"] = builtins
+    data["allow_net"] = []
+    return json.dumps(data)
 
 
 def _default_query(policy_path: Path) -> str:
