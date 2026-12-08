@@ -4,6 +4,10 @@ All notable changes to Enact are documented here. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed
+
+- Local `enact ui` rejects cross-origin and non-localhost `Host` POSTs. OPA eval uses a capabilities set that excludes network and runtime-introspection builtins (`http.send`, `net.lookup*`, `opa.runtime`). A page on another origin (or DNS rebinding) can no longer POST a policy that phones home. See [ADR 0007](docs/adr/0007-local-only-privacy-model.md).
+
 ### Added
 
 - Site-level [`docs/book/gitbook-docs.yaml`](docs/book/gitbook-docs.yaml) for GitBook **Site** Git Sync (project directory `docs/book`, branch `main`). The existing book is the site’s one space; repo-root [`.gitbook.yaml`](.gitbook.yaml) is unchanged. See [Content configuration](https://gitbook.com/docs/docs-as-code/git-sync/content-configuration) and [Monorepos](https://gitbook.com/docs/docs-as-code/git-sync/monorepos).
