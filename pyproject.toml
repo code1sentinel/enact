@@ -60,9 +60,10 @@ src = ["src", "tests", "scripts", "contrib"]
 line-length = 120
 
 [tool.ruff.lint]
-# Correctness only on day one so this workflow PR does not touch product files.
-# A later chore slice can enable F401 / style rules and clean imports.
-select = ["E9", "F821", "F822", "F823"]
+select = ["E9", "F", "B", "PGH"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
 [tool.mypy]
 python_version = "3.10"

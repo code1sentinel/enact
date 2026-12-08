@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from enact.manifest import derive_manifest, dump_manifest, load_manifest, parse_manifest
-from enact.oscal_io import load_bundle
+from enact.oscal_io import ControlRecord, OscalBundle, load_bundle
 
 
 def test_load_example_manifest(manifest_path: Path) -> None:
@@ -52,6 +52,24 @@ def test_derive_from_component_definition(example_dir: Path) -> None:
 def test_missing_fields() -> None:
     with pytest.raises(ValueError, match="rule_id"):
         parse_manifest({"checks": [{"control_id": "ac-2", "check_type": "automated"}]})
+
+
+def test_parse_manifest_rejects_unknown_check_type() -> None:
+    with pytest.raises(ValueError, match="unknown check_type 'inspec'"):
+        parse_manifest({"checks": [{"rule_id": "r", "control_id": "c-ac-2", "check_type": "inspec"}]})
+
+
+def test_derive_manifest_rejects_unknown_check_type() -> None:
+    bundle = OscalBundle(
+        controls={
+            "c-ac-2": ControlRecord(
+                control_id="c-ac-2",
+                props={"rule-id": "ac-account-review", "check-type": "inspec"},
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="unknown check_type 'inspec'"):
+        derive_manifest(bundle)
 
 
 def test_dump_round_trip(manifest_path: Path, tmp_path: Path) -> None:

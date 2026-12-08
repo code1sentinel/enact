@@ -4,6 +4,10 @@ All notable changes to Enact are documented here. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed
+
+- `check_type` on checks.json, catalog props, and Component Definition mappings goes through `parse_check_type` (the TypeGuard from #5). The three `# type: ignore[arg-type]` workarounds are gone. Ruff now selects F, B, and PGH so unused imports and a bare `# type: ignore` (PGH003) fail CI. Typer `Option` / `Argument` defaults are listed as immutable calls (B008).
+
 ### Fixed
 
 - Local `enact ui` rejects cross-origin and non-localhost `Host` POSTs. OPA eval uses a capabilities set that excludes network and runtime-introspection builtins (`http.send`, `net.lookup*`, `opa.runtime`). A page on another origin (or DNS rebinding) can no longer POST a policy that phones home. See [ADR 0007](docs/adr/0007-local-only-privacy-model.md).
