@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from enact.component_definition import (
     C2P_NS,
     PVP_TITLE,
@@ -12,9 +14,6 @@ from enact.component_definition import (
 )
 from enact.manifest import derive_manifest, dump_manifest, load_manifest
 from enact.oscal_io import load_bundle
-from enact.runner import run_assessment
-from enact.validate import validate_assessment_results, validate_poam
-from enact.writers import OscalAssessmentResultsWriter, OscalPoamWriter
 
 
 def _c2p_style_definition() -> dict:
@@ -270,6 +269,34 @@ def test_example_component_definition_maps_all_four_checks(example_dir: Path) ->
         "ac-access-agreements",
         "ac-privileged-review",
     ]
+
+
+def test_component_definition_rejects_unknown_check_type() -> None:
+    cdef = {
+        "metadata": {"title": "bad"},
+        "components": [
+            {
+                "type": "service",
+                "title": "svc",
+                "control-implementations": [
+                    {
+                        "source": "catalog.json",
+                        "implemented-requirements": [
+                            {
+                                "control-id": "c-ac-2",
+                                "props": [
+                                    {"name": "Rule_Id", "value": "rule-x"},
+                                    {"name": "check-type", "value": "inspec"},
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    with pytest.raises(ValueError, match="unknown check_type 'inspec'"):
+        manifest_from_component_definition(cdef)
 
 
 def test_dump_includes_check_id_when_distinct() -> None:

@@ -7,10 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from enact.component_definition import manifest_from_component_definition
-from enact.models import CheckSpec, CheckType, Manifest, ReviewStatus
+from enact.library import parse_check_type
+from enact.models import CheckSpec, Manifest, ReviewStatus
 from enact.oscal_io import OscalBundle
-
-CHECK_TYPES = {"automated", "manual", "hybrid"}
 
 
 def load_manifest(path: Path) -> Manifest:
@@ -65,15 +64,13 @@ def derive_manifest(bundle: OscalBundle) -> Manifest:
         rule_id = props.get("rule-id")
         if not rule_id:
             continue
-        check_type = props.get("check-type") or "automated"
-        if check_type not in CHECK_TYPES:
-            raise ValueError(f"control {control.control_id}: unknown check-type {check_type!r}")
+        check_type = parse_check_type(props.get("check-type"), source=f"control {control.control_id}")
         param_ids = list(control.params.keys())
         checks.append(
             CheckSpec(
                 rule_id=rule_id,
                 control_id=control.control_id,
-                check_type=check_type,  # type: ignore[arg-type]
+                check_type=check_type,
                 engine=props.get("engine") or ("opa" if check_type != "manual" else "none"),
                 policy=props.get("policy-path"),
                 query=props.get("query"),
@@ -103,9 +100,7 @@ def _parse_check(item: Any, index: int) -> CheckSpec:
         raise ValueError(f"checks[{index}] must be an object")
     rule_id = _require(item, "rule_id", index)
     control_id = _require(item, "control_id", index)
-    check_type = item.get("check_type") or "automated"
-    if check_type not in CHECK_TYPES:
-        raise ValueError(f"checks[{index}].check_type must be automated, manual, or hybrid")
+    check_type = parse_check_type(item.get("check_type"), source=f"checks[{index}]")
     params = item.get("params") or []
     if not isinstance(params, list) or any(not isinstance(p, str) for p in params):
         raise ValueError(f"checks[{index}].params must be an array of strings")
@@ -122,7 +117,7 @@ def _parse_check(item: Any, index: int) -> CheckSpec:
     return CheckSpec(
         rule_id=rule_id,
         control_id=control_id,
-        check_type=check_type,  # type: ignore[arg-type]
+        check_type=check_type,
         engine=str(item.get("engine") or ("none" if check_type == "manual" else "opa")),
         policy=item.get("policy"),
         query=item.get("query"),

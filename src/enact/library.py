@@ -22,7 +22,7 @@ def _is_check_type(value: object) -> TypeGuard[CheckType]:
 
 
 def parse_check_type(value: object, *, source: str) -> CheckType:
-    """Return a CheckType Literal, or raise if the library metadata is invalid."""
+    """Return a CheckType Literal, or raise if the value is not automated, manual, or hybrid."""
     if value in (None, ""):
         return "automated"
     if _is_check_type(value):

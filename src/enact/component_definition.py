@@ -6,13 +6,13 @@ import uuid
 from typing import Any
 
 from enact import NS, OSCAL_VERSION
+from enact.library import parse_check_type
 from enact.models import CheckSpec, Manifest
 from enact.oscal_io import props_map
 
 C2P_NS = "http://oscal-compass.github.io/compliance-trestle/schemas/oscal/cd/ibmcloud"
 PVP_TITLE = "OPA"
 UUID_NS = uuid.UUID("d4c6f1e2-7a91-4b33-9c0e-3e8f2a1b5d70")
-CHECK_TYPES = {"automated", "manual", "hybrid"}
 RULE_ID_NAMES = ("Rule_Id", "rule-id", "rule_id")
 CHECK_ID_NAMES = ("Check_Id", "check-id", "check_id")
 SKIP_CONTROL_IDS = {"na", "n/a"}
@@ -191,9 +191,7 @@ def _spec_from_groups(
     policy = enact.get("policy-path")
     if not policy and check_id.endswith(".rego"):
         policy = check_id
-    check_type = enact.get("check-type") or "automated"
-    if check_type not in CHECK_TYPES:
-        raise ValueError(f"control {control_id}: unknown check-type {check_type!r}")
+    check_type = parse_check_type(enact.get("check-type"), source=f"control {control_id}")
     unique_params: list[str] = []
     for pid in param_ids:
         if pid not in unique_params:
@@ -201,7 +199,7 @@ def _spec_from_groups(
     return CheckSpec(
         rule_id=rule_id,
         control_id=control_id,
-        check_type=check_type,  # type: ignore[arg-type]
+        check_type=check_type,
         engine=enact.get("engine") or ("none" if check_type == "manual" else "opa"),
         policy=policy,
         query=enact.get("query"),
